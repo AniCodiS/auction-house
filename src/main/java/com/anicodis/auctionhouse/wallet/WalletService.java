@@ -45,4 +45,56 @@ public class WalletService {
         Transfer transfer = new Transfer(externalAccount.getId(), toAccount.getId(), amountCents, TransferType.DEPOSIT, requestId);
         transferRepository.save(transfer);
     }
+
+    @Transactional
+    public void reserve(Long userId, long amountCents, String requestId) {
+        Account mainAccount = accountRepository.findForUpdateByUserIdAndAccountType(userId, AccountType.MAIN)
+                .orElseThrow(() -> new IllegalArgumentException("Main account not found for user: " + userId));
+        Account reserveAccount = accountRepository.findForUpdateByUserIdAndAccountType(userId, AccountType.RESERVE)
+                .orElseThrow(() -> new IllegalArgumentException("Reserve account not found for user: " + userId));
+
+        Optional<Transfer> existingTransfer = transferRepository.findTransferByRequestIdAndTransferType(requestId, TransferType.RESERVE);
+
+        if (existingTransfer.isPresent()) {
+            if (existingTransfer.get().getFromAccountId().equals(mainAccount.getId()) &&
+                    existingTransfer.get().getToAccountId().equals(reserveAccount.getId()) &&
+                    existingTransfer.get().getAmountCents() == amountCents) {
+                return; // Idempotent: transfer already exists
+            } else {
+                throw new IllegalArgumentException(("Conflicting transfer exists for requestId: " + requestId));
+            }
+        }
+
+        mainAccount.debit(amountCents);
+        reserveAccount.credit(amountCents);
+
+        Transfer transfer = new Transfer(mainAccount.getId(), reserveAccount.getId(), amountCents, TransferType.RESERVE, requestId);
+        transferRepository.save(transfer);
+    }
+
+    @Transactional
+    public void release(Long userId, long amountCents, String requestId) {
+        Account mainAccount = accountRepository.findForUpdateByUserIdAndAccountType(userId, AccountType.MAIN)
+                .orElseThrow(() -> new IllegalArgumentException("Main account not found for user: " + userId));
+        Account reserveAccount = accountRepository.findForUpdateByUserIdAndAccountType(userId, AccountType.RESERVE)
+                .orElseThrow(() -> new IllegalArgumentException("Reserve account not found for user: " + userId));
+
+        Optional<Transfer> existingTransfer = transferRepository.findTransferByRequestIdAndTransferType(requestId, TransferType.RELEASE);
+
+        if (existingTransfer.isPresent()) {
+            if (existingTransfer.get().getFromAccountId().equals(reserveAccount.getId()) &&
+                    existingTransfer.get().getToAccountId().equals(mainAccount.getId()) &&
+                    existingTransfer.get().getAmountCents() == amountCents) {
+                return; // Idempotent: transfer already exists
+            } else {
+                throw new IllegalArgumentException(("Conflicting transfer exists for requestId: " + requestId));
+            }
+        }
+
+        reserveAccount.debit(amountCents);
+        mainAccount.credit(amountCents);
+
+        Transfer transfer = new Transfer(reserveAccount.getId(), mainAccount.getId(), amountCents, TransferType.RELEASE, requestId);
+        transferRepository.save(transfer);
+    }
 }
