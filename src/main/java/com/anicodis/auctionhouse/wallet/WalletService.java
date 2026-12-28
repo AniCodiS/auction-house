@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WalletService {
 
     private final AccountRepository accountRepository;
+    private final TransferRepository transferRepository;
 
     @Transactional
     public void openAccounts(Long userId) {
@@ -16,5 +17,19 @@ public class WalletService {
         accountRepository.save(mainAccount);
         Account reserveAccount = new Account(userId, AccountType.RESERVE);
         accountRepository.save(reserveAccount);
+    }
+
+    @Transactional
+    public void deposit(Long userId, long amountCents, String requestId) {
+        Account externalAccount = accountRepository.findByUserIdAndAccountType(null, AccountType.EXTERNAL)
+                .orElseThrow(() -> new IllegalArgumentException("External account not found"));
+        Account toAccount = accountRepository.findByUserIdAndAccountType(userId, AccountType.MAIN)
+                .orElseThrow(() -> new IllegalArgumentException("Main account not found for user: " + userId));
+
+        externalAccount.debit(amountCents);
+        toAccount.credit(amountCents);
+
+        Transfer transfer = new Transfer(externalAccount.getId(), toAccount.getId(), amountCents, TransferType.DEPOSIT, requestId);
+        transferRepository.save(transfer);
     }
 }
