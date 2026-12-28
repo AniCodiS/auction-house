@@ -26,15 +26,7 @@ public class WalletService {
         Account externalAccount = lockAccount(null, AccountType.EXTERNAL);
         Account mainAccount = lockAccount(userId, AccountType.MAIN);
 
-        if (isAlreadyProcessed(requestId, TransferType.DEPOSIT, externalAccount.getId(), mainAccount.getId(), amountCents)) {
-            return; // Idempotent: transfer already exists
-        }
-
-        externalAccount.debit(amountCents);
-        mainAccount.credit(amountCents);
-
-        Transfer transfer = new Transfer(externalAccount.getId(), mainAccount.getId(), amountCents, TransferType.DEPOSIT, requestId);
-        transferRepository.save(transfer);
+        transfer(externalAccount, mainAccount, amountCents, TransferType.DEPOSIT, requestId);
     }
 
     @Transactional
@@ -42,15 +34,7 @@ public class WalletService {
         Account mainAccount = lockAccount(userId, AccountType.MAIN);
         Account reserveAccount = lockAccount(userId, AccountType.RESERVE);
 
-        if (isAlreadyProcessed(requestId, TransferType.RESERVE, mainAccount.getId(), reserveAccount.getId(), amountCents)) {
-            return; // Idempotent: transfer already exists
-        }
-
-        mainAccount.debit(amountCents);
-        reserveAccount.credit(amountCents);
-
-        Transfer transfer = new Transfer(mainAccount.getId(), reserveAccount.getId(), amountCents, TransferType.RESERVE, requestId);
-        transferRepository.save(transfer);
+        transfer(mainAccount, reserveAccount, amountCents, TransferType.RESERVE, requestId);
     }
 
     @Transactional
@@ -58,15 +42,19 @@ public class WalletService {
         Account mainAccount = lockAccount(userId, AccountType.MAIN);
         Account reserveAccount = lockAccount(userId, AccountType.RESERVE);
 
-        if (isAlreadyProcessed(requestId, TransferType.RELEASE, reserveAccount.getId(), mainAccount.getId(), amountCents)) {
-            return; // Idempotent: transfer already exists
+        transfer(reserveAccount, mainAccount, amountCents, TransferType.RELEASE, requestId);
+    }
+
+    @Transactional
+    public void pay(Long buyerId, Long sellerId, long amountCents, String requestId) {
+        if (buyerId.equals(sellerId)) {
+            throw new IllegalArgumentException("Buyer and seller cannot be the same user");
         }
 
-        reserveAccount.debit(amountCents);
-        mainAccount.credit(amountCents);
+        Account sellerMainAccount = lockAccount(sellerId, AccountType.MAIN);
+        Account buyerReserveAccount = lockAccount(buyerId, AccountType.RESERVE);
 
-        Transfer transfer = new Transfer(reserveAccount.getId(), mainAccount.getId(), amountCents, TransferType.RELEASE, requestId);
-        transferRepository.save(transfer);
+        transfer(buyerReserveAccount, sellerMainAccount, amountCents, TransferType.PAY, requestId);
     }
 
     private boolean isAlreadyProcessed(String requestId, TransferType type, Long fromAccountId, Long toAccountId, long amountCents) {
@@ -83,8 +71,21 @@ public class WalletService {
         throw new IllegalArgumentException("Conflicting transfer exists for requestId: " + requestId);
     }
 
+    // Always lock in this order to avoid deadlocks: EXTERNAL, MAIN, RESERVE.
     private Account lockAccount(Long userId, AccountType type) {
         return accountRepository.findForUpdateByUserIdAndAccountType(userId, type)
                 .orElseThrow(() -> new IllegalArgumentException(type + " account not found for user: " + userId));
+    }
+
+    private void transfer(Account fromAccount, Account toAccount, long amountCents, TransferType type, String requestId) {
+        if (isAlreadyProcessed(requestId, type, fromAccount.getId(), toAccount.getId(), amountCents)) {
+            return; // Idempotent: transfer already exists
+        }
+
+        fromAccount.debit(amountCents);
+        toAccount.credit(amountCents);
+
+        Transfer transfer = new Transfer(fromAccount.getId(), toAccount.getId(), amountCents, type, requestId);
+        transferRepository.save(transfer);
     }
 }
