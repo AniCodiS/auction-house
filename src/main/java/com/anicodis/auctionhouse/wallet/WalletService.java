@@ -23,9 +23,9 @@ public class WalletService {
 
     @Transactional
     public void deposit(Long userId, long amountCents, String requestId) {
-        Account externalAccount = accountRepository.findByUserIdAndAccountType(null, AccountType.EXTERNAL)
+        Account externalAccount = accountRepository.findForUpdateByUserIdAndAccountType(null, AccountType.EXTERNAL)
                 .orElseThrow(() -> new IllegalArgumentException("External account not found"));
-        Account toAccount = accountRepository.findByUserIdAndAccountType(userId, AccountType.MAIN)
+        Account toAccount = accountRepository.findForUpdateByUserIdAndAccountType(userId, AccountType.MAIN)
                 .orElseThrow(() -> new IllegalArgumentException("Main account not found for user: " + userId));
 
         Optional<Transfer> existingTransfer = transferRepository.findTransferByRequestIdAndTransferType(requestId, TransferType.DEPOSIT);
