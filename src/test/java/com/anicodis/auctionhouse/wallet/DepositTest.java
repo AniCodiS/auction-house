@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -52,6 +53,45 @@ class DepositTest {
         assertThat(transfer.getAmountCents()).isEqualTo(100);
         assertThat(transfer.getFromAccountId()).isEqualTo(external.getId());
         assertThat(transfer.getToAccountId()).isEqualTo(main.getId());
+    }
+
+    @Test
+    void repeatedRequestMovesMoneyOnlyOnce() {
+        User alice = userService.createUser("Alice");
+        long externalBefore = findExternalAccount().getBalanceCents();
+        String requestId = UUID.randomUUID().toString();
+
+        walletService.deposit(alice.getId(), 100, requestId);
+        walletService.deposit(alice.getId(), 100, requestId);
+
+        assertThat(findAccount(alice.getId(), AccountType.MAIN).getBalanceCents()).isEqualTo(100);
+        assertThat(findExternalAccount().getBalanceCents()).isEqualTo(externalBefore - 100);
+        assertThat(transferRepository.findTransfersByRequestId(requestId)).hasSize(1);
+    }
+
+    @Test
+    void requestIdCannotBeReusedWithDifferentAmount() {
+        User alice = userService.createUser("Alice");
+        String requestId = UUID.randomUUID().toString();
+        walletService.deposit(alice.getId(), 100, requestId);
+
+        assertThatThrownBy(() -> walletService.deposit(alice.getId(), 200, requestId))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(findAccount(alice.getId(), AccountType.MAIN).getBalanceCents()).isEqualTo(100);
+    }
+
+    @Test
+    void requestIdCannotBeReusedForDifferentUser() {
+        User alice = userService.createUser("Alice");
+        User bob = userService.createUser("Bob");
+        String requestId = UUID.randomUUID().toString();
+        walletService.deposit(alice.getId(), 100, requestId);
+
+        assertThatThrownBy(() -> walletService.deposit(bob.getId(), 100, requestId))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(findAccount(bob.getId(), AccountType.MAIN).getBalanceCents()).isZero();
     }
 
     private Account findExternalAccount() {

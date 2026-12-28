@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
+
 @Service
 @RequiredArgsConstructor
 public class WalletService {
@@ -25,6 +27,17 @@ public class WalletService {
                 .orElseThrow(() -> new IllegalArgumentException("External account not found"));
         Account toAccount = accountRepository.findByUserIdAndAccountType(userId, AccountType.MAIN)
                 .orElseThrow(() -> new IllegalArgumentException("Main account not found for user: " + userId));
+
+        Optional<Transfer> existingTransfer = transferRepository.findTransferByRequestIdAndTransferType(requestId, TransferType.DEPOSIT);
+
+        if (existingTransfer.isPresent()) {
+            if (existingTransfer.get().getToAccountId().equals(toAccount.getId()) &&
+                    existingTransfer.get().getAmountCents() == amountCents) {
+                return; // Idempotent: transfer already exists
+            } else {
+                throw new IllegalArgumentException(("Conflicting transfer exists for requestId: " + requestId));
+            }
+        }
 
         externalAccount.debit(amountCents);
         toAccount.credit(amountCents);
