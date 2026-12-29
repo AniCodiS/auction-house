@@ -1,6 +1,7 @@
 package com.anicodis.auctionhouse.auction;
 
 import com.anicodis.auctionhouse.TestcontainersConfiguration;
+import com.anicodis.auctionhouse.common.ConflictException;
 import com.anicodis.auctionhouse.user.UserService;
 import com.anicodis.auctionhouse.wallet.InsufficientFundsException;
 import com.anicodis.auctionhouse.wallet.WalletService;
@@ -58,7 +59,7 @@ class PlaceBidTest {
         Long aliceId = createUserWithBalance("Alice", 100);
 
         assertThatThrownBy(() -> auctionService.placeBid(auctionId, aliceId, STARTING_PRICE - 1, newRequestId()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("starting price");
 
         assertNoBids(auctionId);
@@ -87,7 +88,7 @@ class PlaceBidTest {
         auctionService.placeBid(auctionId, aliceId, 50, newRequestId());
 
         assertThatThrownBy(() -> auctionService.placeBid(auctionId, bobId, 50, newRequestId()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("higher");
 
         assertHighestBid(auctionId, aliceId, 50);
@@ -130,7 +131,7 @@ class PlaceBidTest {
         Long auctionId = createAuction(sellerId);
 
         assertThatThrownBy(() -> auctionService.placeBid(auctionId, sellerId, 50, newRequestId()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("Seller");
 
         assertNoBids(auctionId);
@@ -144,7 +145,7 @@ class PlaceBidTest {
         closeAuction(auctionId);
 
         assertThatThrownBy(() -> auctionService.placeBid(auctionId, aliceId, 50, newRequestId()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("closed");
 
         assertNoBids(auctionId);
@@ -186,7 +187,7 @@ class PlaceBidTest {
         auctionService.placeBid(auctionId, aliceId, 50, requestId);
 
         assertThatThrownBy(() -> auctionService.placeBid(auctionId, aliceId, 60, requestId))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("already used");
 
         assertHighestBid(auctionId, aliceId, 50);

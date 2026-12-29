@@ -1,6 +1,8 @@
 package com.anicodis.auctionhouse.wallet;
 
-public class InsufficientFundsException extends RuntimeException {
+import com.anicodis.auctionhouse.common.ConflictException;
+
+public class InsufficientFundsException extends ConflictException {
     public InsufficientFundsException(String message) {
         super(message);
     }
