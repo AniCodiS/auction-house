@@ -1,0 +1,1 @@
+CREATE INDEX idx_active_auctions_end_time ON auctions (end_time) WHERE state = 'ACTIVE';
