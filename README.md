@@ -1,20 +1,69 @@
-# Auction House
+# 🔨 Auction House
 
-> **In progress.** The wallet, bidding, auction closing and the HTTP API work and are tested.
+A backend for live auctions, built with Java 21, Spring Boot and PostgreSQL. People put money in a wallet, start auctions and bid on them. When an auction ends, the winner pays the seller automatically.
 
-A live auction backend where bidding reserves real balances in a double-entry wallet. The hard part is staying correct when many people bid on the same item in its last second: one winner, and no money created or lost.
+It sounds simple, until many people bid on the same item in the last second. Then the hard part starts: there must be exactly one winner, and no money may be created or lost.
 
-## Features
+> 🚧 Load and failure tests are next.
 
-- [x] Double-entry wallet with available and reserved balances
-- [x] Bidding, safe under concurrent requests
-- [x] Idempotent bid requests
-- [x] Automatic closing that pays the seller exactly once
-- [x] HTTP API with login
-- [ ] Live prices across two app instances
-- [ ] Load and failure test results
+## 💡 Why I built this
 
-## Run it
+I wanted to understand what a database really does when many people change the same data at once. Adding `@Transactional` is easy. Knowing what it protects you from, and what it doesn't, is harder. Auctions are a good way to learn it, because there is money involved and everyone wants the same row at the same moment.
+
+## ✨ What it does
+
+- 💰 **Wallet:** every movement of money is recorded as a transfer from one account to another, so money never appears or disappears
+- 🙋 **Bidding:** a bid reserves the bidder's money, and it is released as soon as someone bids higher
+- ⏰ **Automatic closing:** when the time is up, the winner's money goes to the seller, exactly once
+- 🔁 **Safe retries:** sending the same request twice never bids or pays twice
+- 🔐 **API with login:** register, log in, and do all of this over HTTP
+
+## 🔄 What happens when you bid
+
+All of this is one transaction. If any step fails, everything is undone.
+
+1. Lock the auction, so that other bids on it wait their turn
+2. Check whether this request was already handled
+3. Check the rules: is the auction open, is the bid high enough, is the bidder not the seller?
+4. Give the previous highest bidder their money back
+5. Save the bid and reserve the new bidder's money
+
+## 🧠 What I learned
+
+### Isolation levels
+
+A transaction makes sure that all of its changes happen, or none of them. It does not automatically protect you from **other transactions running at the same time**. How much you are protected depends on the isolation level. In PostgreSQL:
+
+| Isolation level | What it gives you | What can still go wrong |
+|---|---|---|
+| Read uncommitted | The same as read committed, in PostgreSQL | |
+| Read committed (default) | You never see changes that aren't committed | Two queries in one transaction can see different data |
+| Repeatable read | The whole transaction sees the data as it was at one moment | Two transactions can each make a valid change that is wrong together (write skew) |
+| Serializable | The result is as if transactions ran one after another | Some transactions fail and must be retried |
+
+This project uses **read committed with explicit row locks**. I chose it because all bids on an auction compete for one known row. Locking that row makes them wait for a moment, while a stricter level would make many of them fail and retry.
+
+### Lost updates
+
+If two requests read the same balance and both write a new one, one of the changes disappears. The fix is to take the lock **before** reading, not only before writing.
+
+### Pessimistic and optimistic locking
+
+Pessimistic locking makes others wait. Optimistic locking lets everyone continue and rejects whoever finishes second. Optimistic is a good fit when conflicts are rare. In the last second of an auction they are not, so this project uses pessimistic locks.
+
+### Deadlocks
+
+Two transactions that lock the same rows in opposite orders can wait for each other forever. It happened here with bids on two different auctions, and a test reproduces it. The fix is to always lock in the same order.
+
+### Indexes
+
+An index is not always faster. With a million auctions, a normal index made one query slower (185 ms instead of 123 ms), because almost every row matched. A partial index that contains only active auctions brought it under 1 ms.
+
+### Sharing work
+
+With `SKIP LOCKED`, several copies of the app can close auctions together. Each one skips what another is already working on, instead of waiting for it.
+
+## 🚀 Run it
 
 You need Java 21 and Docker.
 
@@ -27,7 +76,7 @@ export JWT_SECRET=$(openssl rand -base64 32)
 
 This also starts PostgreSQL from `compose.yaml`. Check that the app is up at <http://localhost:8080/actuator/health>.
 
-## Try the API
+## 🧪 Try the API
 
 | Request | What it does | Login |
 |---|---|---|
@@ -56,10 +105,10 @@ To get the next page of auctions, send the end time and ID of the last one you r
 
 Deposits and bids need an `Idempotency-Key` header with a new random value for each one. If a request is sent twice with the same key, it only takes effect once.
 
-## Test it
+## ✅ Test it
 
 ```bash
 ./mvnw verify
 ```
 
-The tests start their own temporary PostgreSQL container.
+The tests start their own temporary PostgreSQL container. Some of them send many bids at the same moment, to check that there is still one winner and that no money is lost.
