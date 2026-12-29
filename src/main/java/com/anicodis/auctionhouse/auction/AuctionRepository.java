@@ -14,7 +14,12 @@ interface AuctionRepository extends JpaRepository<Auction, Long> {
     Optional<Auction> findForUpdateById(Long id);
 
     @Query(value = """
-        SELECT id FROM auctions WHERE end_time < NOW() AND state = 'ACTIVE' ORDER BY end_time LIMIT 100
-        """, nativeQuery = true)
+            SELECT * FROM auctions WHERE id = :id FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    Optional<Auction> findForUpdateSkipLockedById(Long id);
+
+    @Query(value = """
+            SELECT id FROM auctions WHERE end_time < NOW() AND state = 'ACTIVE' ORDER BY end_time LIMIT 100
+            """, nativeQuery = true)
     List<Long> findIdsToClose();
 }

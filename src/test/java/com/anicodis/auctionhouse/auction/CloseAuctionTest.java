@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -18,8 +19,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Import(TestcontainersConfiguration.class)
@@ -40,6 +43,9 @@ class CloseAuctionTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Test
     void winnerPaysSellerAndLoserKeepsMoney() {
@@ -133,6 +139,25 @@ class CloseAuctionTest {
         assertThat(findState(auctionId)).isEqualTo(AuctionState.CLOSED);
         assertBalances(sellerId, 50, 0);
         assertBalances(aliceId, 50, 0);
+    }
+
+    @Test
+    void lockedAuctionIsSkippedWithoutWaiting() {
+        Long auctionId = createAuction(createUser("Seller"));
+
+        try (ExecutorService otherApp = Executors.newSingleThreadExecutor()) {
+            // This transaction plays the first copy of the app and keeps the auction locked.
+            transactionTemplate.executeWithoutResult(status -> {
+                auctionRepository.findForUpdateById(auctionId).orElseThrow();
+
+                Future<?> close = otherApp.submit(() -> auctionService.closeAuction(auctionId));
+
+                // If closeAuction waited for the lock, this would time out.
+                assertThatCode(() -> close.get(3, TimeUnit.SECONDS)).doesNotThrowAnyException();
+            });
+        }
+
+        assertThat(findState(auctionId)).isEqualTo(AuctionState.ACTIVE);
     }
 
     private Long createAuction(Long sellerId) {

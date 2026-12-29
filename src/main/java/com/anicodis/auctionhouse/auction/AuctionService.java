@@ -62,8 +62,11 @@ public class AuctionService {
 
     @Transactional
     public void closeAuction(Long auctionId) {
-        Auction auction = auctionRepository.findForUpdateById(auctionId)
-                .orElseThrow(() -> new IllegalArgumentException("Auction not found"));
+        Optional<Auction> unlockedAuction = auctionRepository.findForUpdateSkipLockedById(auctionId);
+        if (unlockedAuction.isEmpty()) {
+            return;
+        }
+        Auction auction = unlockedAuction.get();
 
         if (auction.getState() == AuctionState.CLOSED) {
             return;
