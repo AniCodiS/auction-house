@@ -8,7 +8,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -28,14 +32,31 @@ public class AuctionService {
     public AuctionResponse getAuction(Long auctionId) {
         Auction auction = auctionRepository.findById(auctionId)
                 .orElseThrow(() -> new NotFoundException("Auction not found"));
+        return toResponses(List.of(auction)).getFirst();
+    }
 
-        Long highestBidCents = null;
-        if (auction.getHighestBidId() != null) {
-            highestBidCents = bidRepository.findById(auction.getHighestBidId()).orElseThrow().getAmountCents();
-        }
+    @Transactional(readOnly = true)
+    public List<AuctionResponse> getActiveAuctionsAfter(Instant lastEndTime, Long lastId) {
+        return toResponses(auctionRepository.findActiveAfter(lastEndTime, lastId));
+    }
 
-        return new AuctionResponse(auction.getId(), auction.getSellerId(), auction.getTitle(), auction.getDescription(),
-                auction.getStartingPriceCents(), highestBidCents, auction.getState(), auction.getEndTime());
+    private List<AuctionResponse> toResponses(List<Auction> auctions) {
+        // Load all highest bids with one query, not one query per auction.
+        List<Long> highestBidIds = auctions.stream().map(Auction::getHighestBidId).filter(Objects::nonNull).toList();
+        Map<Long, Long> amountsByBidId = bidRepository.findAllById(highestBidIds).stream()
+                .collect(Collectors.toMap(Bid::getId, Bid::getAmountCents));
+
+        return auctions.stream()
+                .map(auction -> new AuctionResponse(
+                        auction.getId(),
+                        auction.getSellerId(),
+                        auction.getTitle(),
+                        auction.getDescription(),
+                        auction.getStartingPriceCents(),
+                        amountsByBidId.get(auction.getHighestBidId()),
+                        auction.getState(),
+                        auction.getEndTime()))
+                .toList();
     }
 
     @Transactional

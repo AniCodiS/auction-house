@@ -59,6 +59,22 @@ class ApiTest {
     }
 
     @Test
+    void anyoneCanListActiveAuctions() throws Exception {
+        String sellerToken = registerAndLogin();
+        createAuction(sellerToken);
+
+        mockMvc.perform(get("/api/auctions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").isNumber())
+                .andExpect(jsonPath("$[0].state").value("ACTIVE"));
+        mockMvc.perform(get("/api/auctions").param("lastEndTime", "9000-01-01T00:00:00Z").param("lastId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(get("/api/auctions").param("lastEndTime", "yesterday"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void requestsWithoutValidTokenAreRejected() throws Exception {
         mockMvc.perform(get("/api/wallet")).andExpect(status().isUnauthorized());
         mockMvc.perform(authorized(get("/api/wallet"), "not-a-token")).andExpect(status().isUnauthorized());
