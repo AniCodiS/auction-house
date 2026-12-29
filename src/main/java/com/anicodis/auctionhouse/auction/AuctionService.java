@@ -60,4 +60,26 @@ public class AuctionService {
         walletService.reserve(bidderId, amountCents, requestId);
     }
 
+    @Transactional
+    public void closeAuction(Long auctionId) {
+        Auction auction = auctionRepository.findForUpdateById(auctionId)
+                .orElseThrow(() -> new IllegalArgumentException("Auction not found"));
+
+        if (auction.getState() == AuctionState.CLOSED) {
+            return;
+        }
+
+        if (auction.getEndTime().isAfter(Instant.now())) {
+            throw new IllegalArgumentException("Auction has not ended yet");
+        }
+
+        if (auction.getHighestBidId() != null) {
+            Bid highestBid = bidRepository.findById(auction.getHighestBidId())
+                    .orElseThrow(() -> new IllegalArgumentException("Highest bid not found"));
+            walletService.pay(highestBid.getBidderId(), auction.getSellerId(), highestBid.getAmountCents(), highestBid.getRequestId());
+        }
+
+        auction.close();
+    }
+
 }
