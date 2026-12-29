@@ -88,4 +88,15 @@ public class WalletService {
         Transfer transfer = new Transfer(fromAccount.getId(), toAccount.getId(), amountCents, type, requestId);
         transferRepository.save(transfer);
     }
+
+    @Transactional
+    public void lockWallets(Long firstUserId, Long secondUserId) {
+        Long smallerId = Math.min(firstUserId, secondUserId);
+        Long largerId = Math.max(firstUserId, secondUserId);
+
+        lockAccount(smallerId, AccountType.MAIN);
+        lockAccount(largerId, AccountType.MAIN);
+        lockAccount(smallerId, AccountType.RESERVE);
+        lockAccount(largerId, AccountType.RESERVE);
+    }
 }

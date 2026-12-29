@@ -96,6 +96,30 @@ class ConcurrentBidsTest {
         assertBalances(aliceId, INITIAL_BALANCE - 50, 50);
     }
 
+    @Test
+    void biddersOutbiddingEachOtherOnTwoAuctionsDoNotDeadlock() throws Exception {
+        Long aliceId = createUserWithBalance("Alice");
+        Long bobId = createUserWithBalance("Bob");
+
+        for (int round = 0; round < 10; round++) {
+            Long lampId = createAuction();
+            Long clockId = createAuction();
+            auctionService.placeBid(lampId, aliceId, 10, newRequestId());
+            auctionService.placeBid(clockId, bobId, 10, newRequestId());
+
+            // Bob's bid releases Alice's money and reserves his own. Alice's bid does the opposite.
+            List<Throwable> failures = runAtTheSameTime(List.of(
+                    () -> auctionService.placeBid(lampId, bobId, 20, newRequestId()),
+                    () -> auctionService.placeBid(clockId, aliceId, 20, newRequestId())));
+
+            assertThat(failures).isEmpty();
+        }
+
+        // Each of them is winning one auction per round with a bid of 20.
+        assertBalances(aliceId, INITIAL_BALANCE - 200, 200);
+        assertBalances(bobId, INITIAL_BALANCE - 200, 200);
+    }
+
     /**
      * Runs all tasks at the same time and returns the exceptions they threw.
      */

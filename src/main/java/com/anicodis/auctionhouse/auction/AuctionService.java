@@ -46,6 +46,7 @@ public class AuctionService {
             if (amountCents <= highestBid.getAmountCents()) {
                 throw new IllegalArgumentException("Bid amount must be higher than the current highest bid");
             }
+            walletService.lockWallets(highestBid.getBidderId(), bidderId);
             walletService.release(highestBid.getBidderId(), highestBid.getAmountCents(), highestBid.getRequestId());
         } else if (amountCents < auction.getStartingPriceCents()) {
             throw new IllegalArgumentException("Bid amount must be at least the starting price");
