@@ -1,6 +1,7 @@
 package com.anicodis.auctionhouse.auction;
 
 import com.anicodis.auctionhouse.TestcontainersConfiguration;
+import com.anicodis.auctionhouse.common.ConflictException;
 import com.anicodis.auctionhouse.user.UserService;
 import com.anicodis.auctionhouse.wallet.WalletService;
 import org.junit.jupiter.api.Test;
@@ -63,7 +64,7 @@ class ConcurrentBidsTest {
 
         // Lower bids that arrive after a higher one are rejected. No other failure is allowed.
         assertThat(failures).allSatisfy(failure -> assertThat(failure)
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("must be higher"));
 
         // The order is random, but the highest bid can never be rejected, so its bidder always wins.

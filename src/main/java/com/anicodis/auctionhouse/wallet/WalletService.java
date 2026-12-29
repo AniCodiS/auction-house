@@ -1,10 +1,13 @@
 package com.anicodis.auctionhouse.wallet;
 
+import com.anicodis.auctionhouse.common.ConflictException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -12,6 +15,13 @@ public class WalletService {
 
     private final AccountRepository accountRepository;
     private final TransferRepository transferRepository;
+
+    @Transactional(readOnly = true)
+    public WalletBalance getBalance(Long userId) {
+        Map<AccountType, Long> balances = accountRepository.findByUserId(userId).stream()
+                .collect(Collectors.toMap(Account::getAccountType, Account::getBalanceCents));
+        return new WalletBalance(balances.get(AccountType.MAIN), balances.get(AccountType.RESERVE));
+    }
 
     @Transactional
     public void openAccounts(Long userId) {
@@ -68,7 +78,7 @@ public class WalletService {
                 existingTransfer.get().getAmountCents() == amountCents) {
             return true;
         }
-        throw new IllegalArgumentException("Conflicting transfer exists for requestId: " + requestId);
+        throw new ConflictException("Conflicting transfer exists for requestId: " + requestId);
     }
 
     // Always lock in this order to avoid deadlocks: EXTERNAL, MAIN, RESERVE.

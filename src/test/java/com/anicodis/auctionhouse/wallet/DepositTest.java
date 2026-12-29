@@ -1,6 +1,7 @@
 package com.anicodis.auctionhouse.wallet;
 
 import com.anicodis.auctionhouse.TestcontainersConfiguration;
+import com.anicodis.auctionhouse.common.ConflictException;
 import com.anicodis.auctionhouse.user.User;
 import com.anicodis.auctionhouse.user.UserService;
 import org.junit.jupiter.api.Test;
@@ -76,7 +77,7 @@ class DepositTest {
         walletService.deposit(alice.getId(), 100, requestId);
 
         assertThatThrownBy(() -> walletService.deposit(alice.getId(), 200, requestId))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(ConflictException.class);
 
         assertThat(findAccount(alice.getId(), AccountType.MAIN).getBalanceCents()).isEqualTo(100);
     }
@@ -89,7 +90,7 @@ class DepositTest {
         walletService.deposit(alice.getId(), 100, requestId);
 
         assertThatThrownBy(() -> walletService.deposit(bob.getId(), 100, requestId))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(ConflictException.class);
 
         assertThat(findAccount(bob.getId(), AccountType.MAIN).getBalanceCents()).isZero();
     }
