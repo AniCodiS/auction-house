@@ -1,15 +1,15 @@
 # Auction House
 
-> **In progress.** So far this is only the project setup. No features are built yet.
+> **In progress.** The wallet, bidding and auction closing work and are tested. There is no HTTP API yet.
 
 A live auction backend where bidding reserves real balances in a double-entry wallet. The hard part is staying correct when many people bid on the same item in its last second: one winner, and no money created or lost.
 
-## Planned
+## Features
 
-- [ ] Double-entry wallet with available and reserved balances
-- [ ] Bidding, safe under concurrent requests
-- [ ] Idempotent bid requests
-- [ ] Automatic closing that pays the seller exactly once
+- [x] Double-entry wallet with available and reserved balances
+- [x] Bidding, safe under concurrent requests
+- [x] Idempotent bid requests
+- [x] Automatic closing that pays the seller exactly once
 - [ ] Live prices across two app instances
 - [ ] Load and failure test results
 
