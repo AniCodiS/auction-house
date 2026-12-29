@@ -4,8 +4,6 @@ A backend for live auctions, built with Java 21, Spring Boot and PostgreSQL. Peo
 
 It sounds simple, until many people bid on the same item in the last second. Then the hard part starts: there must be exactly one winner, and no money may be created or lost.
 
-> 🚧 Load and failure tests are next.
-
 ## 💡 Why I built this
 
 I wanted to understand what a database really does when many people change the same data at once. Adding `@Transactional` is easy. Knowing what it protects you from, and what it doesn't, is harder. Auctions are a good way to learn it, because there is money involved and everyone wants the same row at the same moment.
@@ -63,6 +61,24 @@ An index is not always faster. With a million auctions, a normal index made one 
 
 With `SKIP LOCKED`, several copies of the app can close auctions together. Each one skips what another is already working on, instead of waiting for it.
 
+## 📊 Load and failure tests
+
+50 people bid as fast as they can for 20 seconds. The app, PostgreSQL and the load generator all ran on one MacBook Air, so these numbers compare the two cases. They don't show the limit of a real server.
+
+| | Everyone on 1 auction | Spread over 100 auctions |
+|---|---|---|
+| Bids answered per second | 154 | 333 |
+| Bids accepted per second | 102 | 314 |
+| Half of the bids answered within | 327 ms | 134 ms |
+| 95% of the bids answered within | 546 ms | 303 ms |
+| Errors | 0 | 0 |
+
+All bids on one auction wait for the same lock, so they go through one at a time. While a bid waits, a higher one often gets in first, and about a third of the bids were outbid that way. Different auctions don't wait for each other. That is the price of always having the right winner, and it is only paid on the most popular auctions.
+
+**💥 What if the app crashes?** Another test ends 2000 auctions at once while two copies of the app are running, and kills both with `kill -9` in the middle of closing them. After a restart, the remaining auctions were closed and every seller was paid exactly once.
+
+After every run, [one SQL query](load-tests/check-money.sql) checks that all balances add up to zero, that they match the recorded transfers, and that every closed auction was paid once. It found no problems.
+
 ## 🚀 Run it
 
 You need Java 21 and Docker.
@@ -112,3 +128,10 @@ Deposits and bids need an `Idempotency-Key` header with a new random value for e
 ```
 
 The tests start their own temporary PostgreSQL container. Some of them send many bids at the same moment, to check that there is still one winner and that no money is lost.
+
+The load and failure tests need [k6](https://k6.io) (`brew install k6`) and use their own database:
+
+```bash
+bash load-tests/load-test.sh
+bash load-tests/failure-test.sh
+```
